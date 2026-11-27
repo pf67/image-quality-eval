@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>多模态图像生成质量自动化评测平台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">IQE</div>
+      <div>
+        <div class="eyebrow">MULTIMODAL IMAGE GENERATION QA · VLM + PHYSICAL CV</div>
+        <h1>多模态图像生成质量自动化评测平台</h1>
+      </div>
+    </div>
+    <nav class="top-nav">
+      <button class="nav-tab active" data-pane="console">⚙ 评测任务控制台</button>
+      <button class="nav-tab" data-pane="viewer">📊 评测报告展示台 <span id="runCountBadge" class="badge">0</span></button>
+    </nav>
+    <div class="status-pill" id="serverStatus"><span class="dot"></span>服务连接中</div>
+  </header>
+
+  <!-- PANE 1: Console -->
+  <main id="pane-console" class="main-wrap">
+    <section class="scenario-grid" id="scenarioCards">
+      <button type="button" class="sc-card active" data-scenario="small_target">
+        <div class="sc-icon">🎯</div>
+        <div class="sc-title">小目标生成评测</div>
+        <div class="sc-desc">全图红框 + 局部高清放大拼图送入多模态裁判，叠加边界色差、锐度断层、阴影与局部 SCR 体检。</div>
+      </button>
+      <button type="button" class="sc-card" data-scenario="weather_edit">
+        <div class="sc-icon">🌧️</div>
+        <div class="sc-title">天气编辑评测</div>
+        <div class="sc-desc">评估晴转雨/雾/雪/夜间语义到位度、物理景深/光影合理性、背景结构保真与前景目标保活率。</div>
+      </button>
+      <button type="button" class="sc-card" data-scenario="infrared">
+        <div class="sc-icon">🌡️</div>
+        <div class="sc-title">红外转化评测</div>
+        <div class="sc-desc">结合真实红外参考基线与跨模态配准，拦截“伪红外灰度滤镜”，评测热辐射物理规律与目标显著性。</div>
+      </button>
+    </section>
+
+    <div class="console-layout">
+      <form id="evalForm" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="formTitle">小目标生成评测配置</h2>
+            <p class="muted" id="formSub">支持 OpenAI 兼容多模态模型（vLLM / ninfer / Ollama / 云端 VLM）+ 本地 CV/物理引擎联合评分</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="fillPresetBtn" class="btn ghost">⚡ 填入默认示例路径</button>
+            <button type="submit" id="startBtn" class="btn primary">▶ 开始自动化评测</button>
+            <button type="button" id="stopBtn" class="btn danger" style="display:none;">■ 停止</button>
+          </div>
+        </div>
+
+        <!-- VLM Block -->
+        <div class="block">
+          <div class="block-title">
+            <span>1. 多模态模型裁判（MLLM-as-a-Judge）</span>
+            <label class="switch-inline">
+              <input type="checkbox" id="useVlmToggle" checked />
+              <span>启用多模态 VLM 联合评分（关闭则仅跑本地 CV/物理快速体检）</span>
+            </label>
+          </div>
+          <div id="vlmFields" class="grid-4">
+            <label class="field span-2">
+              <span>多模态 API 地址 (OpenAI 兼容)</span>
+              <div class="input-btn">
+                <input id="endpointInput" value="http://127.0.0.1:18080" placeholder="如 http://127.0.0.1:18080 或 vLLM/Ollama 地址" />
+                <button type="button" id="probeBtn" class="btn ghost">探测模型</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>模型名称</span>
+              <input id="modelInput" list="modelDatalist" value="local" placeholder="模型名称" />
+              <datalist id="modelDatalist"></datalist>
+            </label>
+            <label class="field">
+              <span>API Key</span>
+              <input id="apiKeyInput" value="" placeholder="无鉴权留空" />
+            </label>
+          </div>
+          <div class="vlm-bar">
+            <span id="probeStatus" class="muted">提示：填写任意 OpenAI 兼容多模态模型端点（vLLM / ninfer / Ollama / 云端 API）并点击“探测模型”。无 VLM 时可取消勾选先跑本地客观物理体检。</span>
+            <label class="switch-inline">
+              <input type="checkbox" id="thinkToggle" />
+              <span>启用思考链 (thinking)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Paths Block -->
+        <div class="block">
+          <div class="block-title"><span>2. 待评测数据与参考路径</span></div>
+          <div class="grid-2">
+            <label class="field">
+              <span id="inputDirLabel">待评测生成图目录（必填）</span>
+              <input id="inputDirInput" required placeholder="例如 ./data/small_target 或本地目录路径" />
+            </label>
+            <label class="field">
+              <span id="sourceDirLabel">配对源图目录（可选）</span>
+              <input id="sourceDirInput" placeholder="如：编辑前原图 / 配对可见光图 visible / 去目标底图" />
+            </label>
+            <label class="field" id="refDirWrap">
+              <span>真实参考域目录（红外参考基线）</span>
+              <input id="refDirInput" placeholder="例如 ./data/infrared_ref" />
+            </label>
+            <label class="field" id="xmlDirWrap">
+              <span>独立 VOC XML 目录（留空自动同目录匹配）</span>
+              <input id="xmlDirInput" placeholder="留空自动查找同目录同名 .xml / .txt" />
+            </label>
+            <label class="field" id="weatherWrap" style="display:none;">
+              <span>目标天气描述</span>
+              <input id="weatherInput" value="大雾" placeholder="如：大雾 / 暴雨 / 暴雪 / 夜间 / 沙尘" />
+            </label>
+            <label class="field" id="polarityWrap" style="display:none;">
+              <span>预期红外成像极性</span>
+              <select id="polarityInput">
+                <option value="白热 (White-Hot)">白热 (White-Hot)</option>
+                <option value="黑热 (Black-Hot)">黑热 (Black-Hot)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- Params Block -->
+        <div class="block">
+          <div class="block-title"><span>3. 抽样、权重与准入阈值</span></div>
+          <div class="grid-5">
+            <label class="field">
+              <span>最大评测张数 (0=全量)</span>
+              <input id="maxImagesInput" type="number" min="0" value="16" />
+            </label>
+            <label class="field">
+              <span>抽样步长</span>
+              <input id="strideInput" type="number" min="1" value="1" />
+            </label>
+            <label class="field">
+              <span>并发线程</span>
+              <input id="workersInput" type="number" min="1" max="16" value="2" />
+            </label>
+            <label class="field">
+              <span>VLM 权重 (0~1)</span>
+              <input id="vlmWeightInput" type="number" min="0" max="1" step="0.05" value="0.65" />
+            </label>
+            <label class="field">
+              <span>PASS / WARN 阈值</span>
+              <div class="pair-input">
+                <input id="passThrInput" type="number" value="80" title="PASS阈值" />
+                <input id="warnThrInput" type="number" value="65" title="WARN阈值" />
+              </div>
+            </label>
+          </div>
+          <label class="field" style="margin-top:10px;">
+            <span>报告标题（可选）</span>
+            <input id="titleInput" placeholder="留空自动按场景和目录命名" />
+          </label>
+        </div>
+      </form>
+
+      <!-- Right Sidebar: Live Progress + Recent Runs -->
+      <aside class="side-col">
+        <div class="panel" id="progressPanel">
+          <div class="panel-head compact">
+            <h3>实时任务进度</h3>
+            <span id="jobBadge" class="pill idle">空闲</span>
+          </div>
+          <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+          <div class="progress-meta">
+            <span id="progressText">等待发起评测任务...</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div id="liveActions" style="margin-top:10px;display:none;">
+            <button type="button" id="openLatestReportBtn" class="btn primary" style="width:100%;justify-content:center;">📊 打开交互式评测展示页</button>
+          </div>
+          <div id="liveStream" class="live-stream"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head compact">
+            <h3>历史评测报告</h3>
+            <button type="button" id="refreshRunsBtn" class="btn ghost sm">↻ 刷新</button>
+          </div>
+          <div id="runsList" class="runs-list"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- PANE 2: Full Interactive Report Viewer -->
+  <main id="pane-viewer" class="viewer-wrap" style="display:none;">
+    <div class="viewer-bar">
+      <div class="viewer-bar-left">
+        <label style="font-size:13px;font-weight:700;">选择评测报告：</label>
+        <select id="viewerSelect" class="ctrl-select"></select>
+      </div>
+      <div class="btn-row">
+        <a id="openStandaloneLink" class="btn ghost" target="_blank" href="#">↗ 新标签页全屏打开</a>
+        <a id="downloadCsvLink" class="btn primary" href="#">⬇ 下载原始 CSV</a>
+      </div>
+    </div>
+    <iframe id="reportFrame" class="report-frame" src="about:blank"></iframe>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
