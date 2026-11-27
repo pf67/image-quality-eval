@@ -1,0 +1,12 @@
+# Local evaluation run outputs & dataset artifacts (keep repo lightweight & sanitized)
+runs/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.env
+*.log
+.DS_Store
+Thumbs.db
